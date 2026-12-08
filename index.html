@@ -42,14 +42,14 @@ em { color:var(--muted); }
 <body>
 <main>
 <h1>Network Printer Deployment with Group Policy</h1>
-<p>A ready-to-use template for setting up a network printer on every computer in a school or office, automatically, using Windows Group Policy. Built and tested with a Ricoh MP C4504ex, but it works with most printers.</p>
+<p>Two PowerShell scripts that set up a direct-IP network printer on every computer in an Active Directory OU, using Group Policy. Tested with a Ricoh MP C4504ex using Ricoh's model-specific PCL 6 driver. The approach (an INF driver, an IP port, Add-Printer) is standard Windows printing, but other models and drivers haven't been tested yet.</p>
 <h2>What this does, in plain English</h2>
 <p>When a computer starts up, it sets up the printer by itself. When someone signs in, that printer becomes their default. Nobody has to install anything by hand.</p>
 <ul>
-<li><strong>Printer:</strong> Your printer (example: a Ricoh MP C4504ex)</li>
+<li><strong>Printer:</strong> Your printer (tested: Ricoh MP C4504ex)</li>
 <li><strong>Network address:</strong> Your printer's IP address (example: <code>192.168.1.50</code>)</li>
 <li><strong>Prints in:</strong> black and white by default (color is still available for a single print job)</li>
-<li><strong>Who gets it:</strong> Every computer in the folder (OU) you choose in Active Directory</li>
+<li><strong>Who gets it:</strong> Every computer in the Active Directory folder (OU) you choose</li>
 </ul>
 <h2>How it works</h2>
 <p>There are two small scripts, and each one runs at a different moment:</p>
@@ -65,7 +65,7 @@ em { color:var(--muted); }
 <tr>
 <td><code>Install-NetworkPrinter.ps1</code></td>
 <td>When the computer starts</td>
-<td>Installs the printer and sets it to black and white</td>
+<td>Installs the printer, keeps its settings correct, and sets black and white</td>
 </tr>
 <tr>
 <td><code>Set-DefaultPrinter.ps1</code></td>
@@ -75,12 +75,14 @@ em { color:var(--muted); }
 </tbody>
 </table>
 <p><strong>Why two scripts?</strong> Installing a printer needs administrator rights, and regular staff accounts don't have them. So the computer installs the printer by itself at startup, and the sign-in script only picks the default, which anyone is allowed to do.</p>
+<p><strong>It checks its own work.</strong> After each step, the startup script confirms the step really happened before moving on. If anything fails, it stops, writes the reason to its log, and leaves the computer's existing printers alone.</p>
 <h2>What happens day to day</h2>
 <ul>
 <li><strong>The first time a computer starts:</strong> the printer gets installed. This adds about a minute to startup.</li>
-<li><strong>Every startup after that:</strong> the computer checks that the printer is still there and skips the install. This takes a second or two.</li>
+<li><strong>Every startup after that:</strong> the computer checks that the printer is still there with the right settings, and fixes anything that drifted. This takes a second or two.</li>
 <li><strong>Black and white comes back at every startup.</strong> Someone can choose color for one print job, but the default returns to black and white.</li>
 <li><strong>The printer becomes the default again at every sign-in.</strong> If someone picks a different default, it switches back the next time they sign in.</li>
+<li><strong>Sign-in timing:</strong> by default, Windows waits about 5 minutes after sign-in before running sign-in scripts, so the default printer may not switch right away. To make it immediate, see Step 5.</li>
 </ul>
 <h2>Files in this repository</h2>
 <table>
@@ -108,6 +110,18 @@ em { color:var(--muted); }
 <td>The sign-in script</td>
 </tr>
 <tr>
+<td><code>tools/Capture-HoldPrintTemplate.ps1</code></td>
+<td>One-time tool for setting up Hold Print (optional)</td>
+</tr>
+<tr>
+<td><code>tools/build_guide.py</code></td>
+<td>Rebuilds <code>index.html</code> from this README, so the two always match</td>
+</tr>
+<tr>
+<td><code>CHANGELOG.md</code></td>
+<td>What changed in each version</td>
+</tr>
+<tr>
 <td><code>LICENSE</code></td>
 <td>Permission for others to use and change the scripts (MIT)</td>
 </tr>
@@ -120,16 +134,19 @@ em { color:var(--muted); }
 <p>The computers need permission to read that folder: give <strong>Domain Computers</strong> Read access to it.</p>
 <h3>Step 2: Fill in the settings</h3>
 <p>Open <code>scripts/Install-NetworkPrinter.ps1</code> in Notepad and change the lines at the top:</p>
-<pre><code class="language-powershell">$PrinterName = &quot;RICOH Printer&quot;             # The name people will see
-$PrinterIP   = &quot;192.168.1.50&quot;              # The printer's IP address
-$PortName    = &quot;IP_192.168.1.50&quot;
-$DriverName  = &quot;RICOH MP C4504ex PCL 6&quot;    # Exact name from the driver file
-$InfPath     = &quot;\\YOUR-SERVER\SoftwareDeploy\RicohPrinter\disk1\MPC4504e.inf&quot;
+<pre><code class="language-powershell">$Mode           = &quot;Install&quot;                 # &quot;Install&quot;, or &quot;Remove&quot; to retire the printer
+$PrinterName    = &quot;RICOH Printer&quot;           # The name people will see
+$PrinterIP      = &quot;192.168.1.50&quot;            # The printer's IP address
+$DriverName     = &quot;RICOH MP C4504ex PCL 6&quot;  # Exact name from the driver file
+$InfPath        = &quot;\\YOUR-SERVER\SoftwareDeploy\RicohPrinter\disk1\MPC4504e.inf&quot;
+$OldPrinterName = &quot;&quot;                        # Optional: an older printer name to remove
+$BlackAndWhite  = $true
 </code></pre>
 <p>Then open <code>scripts/Set-DefaultPrinter.ps1</code> and set <code>$PrinterName</code> to the same name.</p>
 <p>To find the exact driver name, run this and copy the name in quotes for your model:</p>
 <pre><code class="language-powershell">Select-String -Path &quot;\\YOUR-SERVER\SoftwareDeploy\RicohPrinter\disk1\MPC4504e.inf&quot; -Pattern '&quot;RICOH[^&quot;]*&quot;' | Select-Object -First 5
 </code></pre>
+<p>If your printer is a different brand, change <code>RICOH</code> in that command to the brand name.</p>
 <h3>Step 3: Copy the startup script to the server</h3>
 <p>The server's <code>scripts</code> folder (also called NETLOGON) is a place every computer in the domain can already read. Open PowerShell <strong>as administrator</strong> and run:</p>
 <pre><code class="language-powershell">Copy-Item &quot;C:\Users\&lt;you&gt;\Downloads\Install-NetworkPrinter.ps1&quot; -Destination &quot;\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Install-NetworkPrinter.ps1&quot;
@@ -137,11 +154,11 @@ $InfPath     = &quot;\\YOUR-SERVER\SoftwareDeploy\RicohPrinter\disk1\MPC4504e.in
 <p>Check that it worked. This should say <code>True</code>:</p>
 <pre><code class="language-powershell">Test-Path &quot;\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Install-NetworkPrinter.ps1&quot;
 </code></pre>
-<p><strong>Then remove the "downloaded from the internet" mark.</strong> Windows tags files that came from a browser or chat, and the tag stays on the file after you copy it. At startup there's nobody to answer the security warning that tag causes, so Windows quietly skips the script. Unblocking it once on the server fixes it for every computer:</p>
+<p><strong>Then remove the "downloaded from the internet" mark.</strong> Windows tags files that came from a browser or chat, and the tag stays on the file after you copy it. At startup there's nobody to answer the security warning it causes, so Windows quietly skips the script. Unblock it once on the server:</p>
 <pre><code class="language-powershell">Unblock-File &quot;\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Install-NetworkPrinter.ps1&quot;
 </code></pre>
 <aside class="note">
-<p><strong>Don't skip this.</strong> Many school domains set a PowerShell execution policy through Group Policy, and that setting overrides the <code>-ExecutionPolicy Bypass</code> used in Step 4. Without this step, the script can silently never run.</p>
+<p><strong>Why this matters even with <code>-ExecutionPolicy Bypass</code>:</strong> many school domains set a PowerShell execution policy through Group Policy, and that setting overrides <code>Bypass</code>. See "If Windows blocks the script" below for exactly which policies unblocking fixes and which it doesn't.</p>
 </aside>
 <h3>Step 4: Point Group Policy at it</h3>
 <p>Group Policy is the Windows tool that pushes settings out to every computer.</p>
@@ -154,36 +171,125 @@ $InfPath     = &quot;\\YOUR-SERVER\SoftwareDeploy\RicohPrinter\disk1\MPC4504e.in
 <li><strong>Script Parameters:</strong> <code>-NoProfile -ExecutionPolicy Bypass -File "\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Install-NetworkPrinter.ps1"</code></li>
 <li>Click <strong>OK</strong>, then <strong>Apply</strong> and <strong>OK</strong>.</li>
 </ol>
-<aside class="note">
-<p><strong>Why this way?</strong> Running it through <code>powershell.exe</code> with <code>-ExecutionPolicy Bypass</code> stops Windows from blocking the script because it was downloaded from the internet.</p>
-</aside>
 <h3>Step 5: Set up the sign-in script (default printer)</h3>
+<p>Copy <code>Set-DefaultPrinter.ps1</code> to the same server folder as in Step 3, and unblock it the same way:</p>
+<pre><code class="language-powershell">Unblock-File &quot;\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Set-DefaultPrinter.ps1&quot;
+</code></pre>
+<p>Then:</p>
 <ol>
-<li>Copy <code>Set-DefaultPrinter.ps1</code> to the same server folder as in Step 3, and unblock it the same way:
-   <code>powershell
-   Unblock-File "\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Set-DefaultPrinter.ps1"</code></li>
 <li>In the same GPO, go to <strong>User Configuration → Policies → Windows Settings → Scripts → Logon</strong>, and add it the same way: <code>powershell.exe</code> with <code>-NoProfile -ExecutionPolicy Bypass -File "\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Set-DefaultPrinter.ps1"</code>.</li>
 <li>Go to <strong>Computer Configuration → Policies → Administrative Templates → System → Group Policy</strong>. Open <strong>Configure user Group Policy loopback processing mode</strong>, choose <strong>Enabled</strong>, set <strong>Mode</strong> to <strong>Merge</strong>, and click <strong>OK</strong>.</li>
+<li><em>(Optional, recommended)</em> In the same folder, open <strong>Configure Logon Script Delay</strong>, choose <strong>Enabled</strong>, set it to <strong>0</strong> minutes, and click <strong>OK</strong>. Otherwise Windows waits about 5 minutes after sign-in before running the script.</li>
 </ol>
 <aside class="note">
 <p><strong>What's loopback for?</strong> Normally, sign-in settings follow the person's account, which lives in a different folder in Active Directory. Loopback makes the computer hand its own sign-in settings to whoever signs in, so everyone who uses these computers gets the printer as their default.</p>
-<p><strong>Tip:</strong> the list of settings is long. Click the <strong>Setting</strong> column header to sort it, and the loopback setting appears among the entries starting with "Configure".</p>
+<p><strong>Tip:</strong> the list of settings is long. Click the <strong>Setting</strong> column header to sort it alphabetically.</p>
 </aside>
-<h3>Step 6: Test on one computer</h3>
+<h3>Step 6: Test on one computer (pilot)</h3>
 <ol>
 <li>On a test computer, open PowerShell as administrator and run <code>gpupdate /force</code>. This makes the computer pick up the policy right away.</li>
 <li><strong>Restart the computer.</strong> Startup scripts only run during a real restart.</li>
 <li>Sign in and check:</li>
+<li>The startup log at <code>C:\Windows\Temp\PrinterDeploy.log</code> ends with <code>==== Done (Install) ====</code></li>
 <li>The printer appears in <strong>Settings → Bluetooth &amp; devices → Printers &amp; scanners</strong></li>
-<li>It's the default printer</li>
+<li>It's the default printer (check <code>%LOCALAPPDATA%\PrinterDeploy\DefaultPrinter.log</code> if not)</li>
 <li>It prints in black and white</li>
+<li>Restart once more. The log should show "present" for each step and change nothing.</li>
 </ol>
-<h2>Updating the script later</h2>
-<p>Edit the script in this repository, then copy it to the server again and unblock it, using the commands from Step 3. Computers pick up the new version at their next restart.</p>
-<h2>For larger setups: stop this from happening again</h2>
-<p>Unblocking works, but you have to remember it every time you copy a new version. Two more permanent fixes:</p>
-<p><strong>Option A: Treat the domain's own shares as trusted (simplest).</strong>
-This tells every computer that files on your domain's shares are local, not from the internet.</p>
+<p><strong>Before rolling out widely,</strong> also test a failure on purpose: put a wrong driver name in the settings on a computer that already has a working printer, and restart. The log should show <code>ERROR:</code> with the reason, and the existing printer should still work. Then put the right name back.</p>
+<h2>Hold Print with each person's username (optional)</h2>
+<p>Hold Print keeps a job at the printer until the person releases it there. The printer finds their jobs by <strong>User ID</strong>, so this setup fills in each person's Windows username automatically.</p>
+<p>Printer brands store these settings in their own way, so instead of guessing, you set it up by hand once and the scripts copy it:</p>
+<ol>
+<li>On a computer that has the printer, sign in with your <strong>normal account</strong>.</li>
+<li>Open the printer's <strong>Printing Preferences</strong>. Set <strong>Job Type</strong> to <strong>Hold Print</strong>, set the <strong>User ID</strong> to your own Windows username, and click <strong>OK</strong>.</li>
+<li>Run the capture tool in PowerShell (not as administrator):
+   <code>powershell -ExecutionPolicy Bypass -File .\tools\Capture-HoldPrintTemplate.ps1</code></li>
+<li>It saves <code>HoldPrintTemplate.xml</code> to your Desktop and tells you whether it found Hold Print and your username.</li>
+<li>Copy the file to the server and unblock it (command below).</li>
+<li>In <code>scripts/Set-DefaultPrinter.ps1</code>, set <code>$HoldPrintTemplate</code> to that path, then copy and unblock the sign-in script again (Step 5).</li>
+</ol>
+<pre><code class="language-powershell">Copy-Item &quot;$env:USERPROFILE\Desktop\HoldPrintTemplate.xml&quot; -Destination &quot;\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\HoldPrintTemplate.xml&quot;
+Unblock-File &quot;\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\HoldPrintTemplate.xml&quot;
+</code></pre>
+<p>At each sign-in, the script puts in that person's username and applies the settings. The sign-in log shows <code>Hold Print applied with User ID ...</code>.</p>
+<aside class="note">
+<p><strong>If the capture tool says your username wasn't found,</strong> this driver keeps the User ID somewhere Windows can't read. The template still turns on Hold Print, but the User ID has to be handled another way (for example the printer's own user settings). The tool and the log will tell you which case you're in.</p>
+<p><strong>Check your printer's User ID limits.</strong> Some printers only accept short User IDs (for example, up to 8 characters). If your usernames are longer, test a long one before rolling out.</p>
+</aside>
+<h2>Changing settings later</h2>
+<p>Edit the script, copy it to the server again, and unblock it (Step 3). Computers apply the change at their next restart. Here's what the startup script handles by itself:</p>
+<table>
+<thead>
+<tr>
+<th>You change</th>
+<th>What happens at the next restart</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>The printer's IP address</strong></td>
+<td>A new port is created for the new address, the printer is moved to it, and the old port is removed if nothing else uses it</td>
+</tr>
+<tr>
+<td><strong>The driver name</strong></td>
+<td>The new driver is installed and the printer is switched to it</td>
+</tr>
+<tr>
+<td><strong>The printer's name</strong></td>
+<td>Put the old name in <code>$OldPrinterName</code>. The new printer is created and checked first, and only then is the old one removed</td>
+</tr>
+<tr>
+<td><strong>Black and white</strong></td>
+<td>Set <code>$BlackAndWhite = $false</code> to stop forcing it</td>
+</tr>
+</tbody>
+</table>
+<p>If anything fails along the way, the script stops and leaves the existing printer as it was.</p>
+<aside class="note">
+<p><strong>Version check:</strong> the first line of each run in the log shows the script version, for example <code>Start v2.0.0</code>. That tells you which copy actually ran on a computer.</p>
+</aside>
+<h2>Retiring the printer</h2>
+<p>Unlinking the GPO does <strong>not</strong> remove the printer from computers that already have it. To remove it:</p>
+<ol>
+<li>In the startup script, set <code>$Mode = "Remove"</code>.</li>
+<li>Copy it to the server and unblock it (Step 3).</li>
+<li>After the computers have restarted, remove the startup and sign-in scripts from the GPO (or unlink it).</li>
+</ol>
+<p>Remove mode deletes the printer and its port, if no other printer uses the port. It leaves the driver installed, since other printers may share it.</p>
+<h2>If Windows blocks the script</h2>
+<p>Windows decides whether to run a script based on the PowerShell <strong>execution policy</strong>. Check which policy applies on a computer:</p>
+<pre><code class="language-powershell">Get-ExecutionPolicy -List
+</code></pre>
+<p>If <strong>MachinePolicy</strong> or <strong>UserPolicy</strong> shows anything other than <code>Undefined</code>, a Group Policy setting is in charge and overrides <code>-ExecutionPolicy Bypass</code>. What to do depends on the value:</p>
+<table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>What it means</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Undefined</code>, <code>Bypass</code> or <code>Unrestricted</code></td>
+<td>Nothing in Group Policy is forcing a policy</td>
+<td><code>Bypass</code> in Step 4 is enough. Unblocking is still a good habit</td>
+</tr>
+<tr>
+<td><code>RemoteSigned</code></td>
+<td>Scripts from "the internet" need a signature</td>
+<td>Unblock the file (Step 3). <strong>Also</strong> make sure Windows sees your server as local, not internet: see "Treat the domain's shares as trusted" below. Server addresses with a dot in them, like <code>\\YOUR-DOMAIN</code>, are often treated as internet addresses even after unblocking</td>
+</tr>
+<tr>
+<td><code>AllSigned</code></td>
+<td>Every script must be signed by a trusted publisher</td>
+<td>Unblocking <strong>doesn't</strong> help. The scripts must be signed (see "Sign the scripts" below)</td>
+</tr>
+</tbody>
+</table>
+<h3>Treat the domain's shares as trusted</h3>
+<p>This tells every computer that files on your domain's shares are local, not from the internet.</p>
 <ol>
 <li>In Group Policy Management, edit a GPO that applies to your computers.</li>
 <li>Go to <strong>Computer Configuration → Policies → Administrative Templates → Windows Components → Internet Explorer → Internet Control Panel → Security Page</strong>.</li>
@@ -193,27 +299,25 @@ This tells every computer that files on your domain's shares are local, not from
 <aside class="note">
 <p>This setting still works on Windows 10 and 11, even though it lives under Internet Explorer.</p>
 </aside>
-<p><strong>Option B: Sign the scripts.</strong>
-If your organization has a code-signing certificate, sign each script with <code>Set-AuthenticodeSignature</code>. Signed scripts from a trusted publisher run without the warning. This is the most secure option, but it takes more setup.</p>
+<h3>Sign the scripts</h3>
+<p>If your organization has a code-signing certificate, sign each script with <code>Set-AuthenticodeSignature</code>, and deploy the certificate to Trusted Publishers on the computers. Signed scripts run under <code>RemoteSigned</code> and <code>AllSigned</code>. Re-sign the script every time you change it.</p>
 <h2>If something goes wrong</h2>
-<p>Each computer keeps a log of what the startup script did:</p>
-<p><code>C:\Windows\Temp\PrinterDeploy.log</code></p>
-<p><strong>No log file at all?</strong> The script never ran. Work through these in order:</p>
+<p>There are two logs:</p>
+<ul>
+<li><strong>Startup log</strong> (one per computer): <code>C:\Windows\Temp\PrinterDeploy.log</code></li>
+<li><strong>Sign-in log</strong> (one per person): <code>%LOCALAPPDATA%\PrinterDeploy\DefaultPrinter.log</code></li>
+</ul>
+<p><strong>No startup log at all?</strong> The script never ran. Work through these in order:</p>
 <ol>
 <li><strong>Is the policy reaching the computer?</strong> Run <code>gpresult /scope computer /r</code> and look for the GPO under "Applied Group Policy Objects". If it's missing, the computer isn't in the OU that holds the computers, or the GPO isn't linked.</li>
 <li><strong>Is the script really on the server?</strong> Run the <code>Test-Path</code> command from Step 3. If it says <code>False</code>, copy the script again.</li>
 <li><strong>Does the GPO point to the right file?</strong> In Group Policy Management, click the GPO and open the <strong>Settings</strong> tab. Under Startup, the file path must match the file on the server exactly.</li>
 <li><strong>Did you restart?</strong> <code>gpupdate</code> alone doesn't run startup scripts.</li>
-<li><strong>Is Windows blocking the script?</strong> Run the GPO's command by hand in PowerShell as administrator:
-   <code>powershell
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Install-NetworkPrinter.ps1"</code>
-   If you get a <strong>Security warning</strong> asking whether to run it, press <strong>D</strong> (Do not run). Then unblock the file with the <code>Unblock-File</code> command from Step 3 and restart again.</li>
+<li><strong>Is Windows blocking the script?</strong> Run the GPO's command by hand in PowerShell as administrator (command below). If you get a <strong>Security warning</strong>, press <strong>D</strong> (Do not run) and see "If Windows blocks the script" above.</li>
 </ol>
-<p>To see why the warning appears even with <code>Bypass</code>, run:
-   <code>powershell
-   Get-ExecutionPolicy -List</code>
-   If <strong>MachinePolicy</strong> or <strong>UserPolicy</strong> shows anything other than <code>Undefined</code> (for example <code>RemoteSigned</code>), a Group Policy setting is overriding <code>Bypass</code>. That's normal in many domains. Unblocking the file is enough to get past it.</p>
-<p><strong>There's a log, but it shows an error:</strong></p>
+<pre><code class="language-powershell">powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Install-NetworkPrinter.ps1&quot;
+</code></pre>
+<p><strong>The startup log ends with <code>ERROR:</code>.</strong> The line before <code>==== Failed ====</code> says what went wrong:</p>
 <table>
 <thead>
 <tr>
@@ -223,16 +327,28 @@ If your organization has a code-signing certificate, sign each script with <code
 </thead>
 <tbody>
 <tr>
-<td><code>INF not found</code></td>
+<td><code>INF not found or not readable</code></td>
 <td>The computer can't open the driver folder. Check the path and that Domain Computers can read it.</td>
 </tr>
 <tr>
-<td><code>Driver name not found</code></td>
-<td>The driver name in the script doesn't match the driver file. The log lists the correct names.</td>
+<td><code>pnputil failed with exit code ...</code></td>
+<td>Windows refused the driver. The log includes pnputil's own output with the reason.</td>
+</tr>
+<tr>
+<td><code>Driver name '...' is not in the INF</code></td>
+<td>The driver name in the settings doesn't match the driver file. The log lists the names that are in it.</td>
+</tr>
+<tr>
+<td><code>Port '...' exists but points to ...</code></td>
+<td>A port with that name already exists for a different address. Remove that port on the computer, then restart.</td>
+</tr>
+<tr>
+<td><code>Printer uses driver/port ..., expected ...</code></td>
+<td>Windows didn't apply a change. Restart once more, and if it repeats, remove the printer by hand and restart.</td>
 </tr>
 </tbody>
 </table>
-<p><strong>The printer is there but isn't the default:</strong> sign out and back in. If it's still not the default, check that loopback (Step 5) is turned on.</p>
+<p><strong>The printer is there but isn't the default:</strong> check the sign-in log. <code>Printer not found after 120 seconds</code> means the startup script hadn't finished yet. Sign out and back in. If there's no sign-in log, check that loopback (Step 5) is on.</p>
 </main>
 </body>
 </html>
