@@ -137,6 +137,12 @@ $InfPath     = &quot;\\YOUR-SERVER\SoftwareDeploy\RicohPrinter\disk1\MPC4504e.in
 <p>Check that it worked. This should say <code>True</code>:</p>
 <pre><code class="language-powershell">Test-Path &quot;\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Install-NetworkPrinter.ps1&quot;
 </code></pre>
+<p><strong>Then remove the "downloaded from the internet" mark.</strong> Windows tags files that came from a browser or chat, and the tag stays on the file after you copy it. At startup there's nobody to answer the security warning that tag causes, so Windows quietly skips the script. Unblocking it once on the server fixes it for every computer:</p>
+<pre><code class="language-powershell">Unblock-File &quot;\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Install-NetworkPrinter.ps1&quot;
+</code></pre>
+<aside class="note">
+<p><strong>Don't skip this.</strong> Many school domains set a PowerShell execution policy through Group Policy, and that setting overrides the <code>-ExecutionPolicy Bypass</code> used in Step 4. Without this step, the script can silently never run.</p>
+</aside>
 <h3>Step 4: Point Group Policy at it</h3>
 <p>Group Policy is the Windows tool that pushes settings out to every computer.</p>
 <ol>
@@ -153,7 +159,9 @@ $InfPath     = &quot;\\YOUR-SERVER\SoftwareDeploy\RicohPrinter\disk1\MPC4504e.in
 </aside>
 <h3>Step 5: Set up the sign-in script (default printer)</h3>
 <ol>
-<li>Copy <code>Set-DefaultPrinter.ps1</code> to the same server folder as in Step 3.</li>
+<li>Copy <code>Set-DefaultPrinter.ps1</code> to the same server folder as in Step 3, and unblock it the same way:
+   <code>powershell
+   Unblock-File "\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Set-DefaultPrinter.ps1"</code></li>
 <li>In the same GPO, go to <strong>User Configuration → Policies → Windows Settings → Scripts → Logon</strong>, and add it the same way: <code>powershell.exe</code> with <code>-NoProfile -ExecutionPolicy Bypass -File "\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Set-DefaultPrinter.ps1"</code>.</li>
 <li>Go to <strong>Computer Configuration → Policies → Administrative Templates → System → Group Policy</strong>. Open <strong>Configure user Group Policy loopback processing mode</strong>, choose <strong>Enabled</strong>, set <strong>Mode</strong> to <strong>Merge</strong>, and click <strong>OK</strong>.</li>
 </ol>
@@ -171,7 +179,22 @@ $InfPath     = &quot;\\YOUR-SERVER\SoftwareDeploy\RicohPrinter\disk1\MPC4504e.in
 <li>It prints in black and white</li>
 </ol>
 <h2>Updating the script later</h2>
-<p>Edit the script in this repository, then copy it to the server again with the command from Step 3. Computers pick up the new version at their next restart.</p>
+<p>Edit the script in this repository, then copy it to the server again and unblock it, using the commands from Step 3. Computers pick up the new version at their next restart.</p>
+<h2>For larger setups: stop this from happening again</h2>
+<p>Unblocking works, but you have to remember it every time you copy a new version. Two more permanent fixes:</p>
+<p><strong>Option A: Treat the domain's own shares as trusted (simplest).</strong>
+This tells every computer that files on your domain's shares are local, not from the internet.</p>
+<ol>
+<li>In Group Policy Management, edit a GPO that applies to your computers.</li>
+<li>Go to <strong>Computer Configuration → Policies → Administrative Templates → Windows Components → Internet Explorer → Internet Control Panel → Security Page</strong>.</li>
+<li>Open <strong>Site to Zone Assignment List</strong>, choose <strong>Enabled</strong>, and click <strong>Show</strong>.</li>
+<li>Add a row: <strong>Value name</strong> <code>file://YOUR-DOMAIN</code>, <strong>Value</strong> <code>1</code> (1 means Local Intranet). Click <strong>OK</strong> twice.</li>
+</ol>
+<aside class="note">
+<p>This setting still works on Windows 10 and 11, even though it lives under Internet Explorer.</p>
+</aside>
+<p><strong>Option B: Sign the scripts.</strong>
+If your organization has a code-signing certificate, sign each script with <code>Set-AuthenticodeSignature</code>. Signed scripts from a trusted publisher run without the warning. This is the most secure option, but it takes more setup.</p>
 <h2>If something goes wrong</h2>
 <p>Each computer keeps a log of what the startup script did:</p>
 <p><code>C:\Windows\Temp\PrinterDeploy.log</code></p>
@@ -181,7 +204,15 @@ $InfPath     = &quot;\\YOUR-SERVER\SoftwareDeploy\RicohPrinter\disk1\MPC4504e.in
 <li><strong>Is the script really on the server?</strong> Run the <code>Test-Path</code> command from Step 3. If it says <code>False</code>, copy the script again.</li>
 <li><strong>Does the GPO point to the right file?</strong> In Group Policy Management, click the GPO and open the <strong>Settings</strong> tab. Under Startup, the file path must match the file on the server exactly.</li>
 <li><strong>Did you restart?</strong> <code>gpupdate</code> alone doesn't run startup scripts.</li>
+<li><strong>Is Windows blocking the script?</strong> Run the GPO's command by hand in PowerShell as administrator:
+   <code>powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Install-NetworkPrinter.ps1"</code>
+   If you get a <strong>Security warning</strong> asking whether to run it, press <strong>D</strong> (Do not run). Then unblock the file with the <code>Unblock-File</code> command from Step 3 and restart again.</li>
 </ol>
+<p>To see why the warning appears even with <code>Bypass</code>, run:
+   <code>powershell
+   Get-ExecutionPolicy -List</code>
+   If <strong>MachinePolicy</strong> or <strong>UserPolicy</strong> shows anything other than <code>Undefined</code> (for example <code>RemoteSigned</code>), a Group Policy setting is overriding <code>Bypass</code>. That's normal in many domains. Unblocking the file is enough to get past it.</p>
 <p><strong>There's a log, but it shows an error:</strong></p>
 <table>
 <thead>

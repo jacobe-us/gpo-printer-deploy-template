@@ -83,6 +83,14 @@ Check that it worked. This should say `True`:
 Test-Path "\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Install-NetworkPrinter.ps1"
 ```
 
+**Then remove the "downloaded from the internet" mark.** Windows tags files that came from a browser or chat, and the tag stays on the file after you copy it. At startup there's nobody to answer the security warning that tag causes, so Windows quietly skips the script. Unblocking it once on the server fixes it for every computer:
+
+```powershell
+Unblock-File "\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Install-NetworkPrinter.ps1"
+```
+
+> **Don't skip this.** Many school domains set a PowerShell execution policy through Group Policy, and that setting overrides the `-ExecutionPolicy Bypass` used in Step 4. Without this step, the script can silently never run.
+
 ### Step 4: Point Group Policy at it
 
 Group Policy is the Windows tool that pushes settings out to every computer.
@@ -99,7 +107,10 @@ Group Policy is the Windows tool that pushes settings out to every computer.
 
 ### Step 5: Set up the sign-in script (default printer)
 
-1. Copy `Set-DefaultPrinter.ps1` to the same server folder as in Step 3.
+1. Copy `Set-DefaultPrinter.ps1` to the same server folder as in Step 3, and unblock it the same way:
+   ```powershell
+   Unblock-File "\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Set-DefaultPrinter.ps1"
+   ```
 2. In the same GPO, go to **User Configuration → Policies → Windows Settings → Scripts → Logon**, and add it the same way: `powershell.exe` with `-NoProfile -ExecutionPolicy Bypass -File "\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Set-DefaultPrinter.ps1"`.
 3. Go to **Computer Configuration → Policies → Administrative Templates → System → Group Policy**. Open **Configure user Group Policy loopback processing mode**, choose **Enabled**, set **Mode** to **Merge**, and click **OK**.
 
@@ -118,7 +129,24 @@ Group Policy is the Windows tool that pushes settings out to every computer.
 
 ## Updating the script later
 
-Edit the script in this repository, then copy it to the server again with the command from Step 3. Computers pick up the new version at their next restart.
+Edit the script in this repository, then copy it to the server again and unblock it, using the commands from Step 3. Computers pick up the new version at their next restart.
+
+## For larger setups: stop this from happening again
+
+Unblocking works, but you have to remember it every time you copy a new version. Two more permanent fixes:
+
+**Option A: Treat the domain's own shares as trusted (simplest).**
+This tells every computer that files on your domain's shares are local, not from the internet.
+
+1. In Group Policy Management, edit a GPO that applies to your computers.
+2. Go to **Computer Configuration → Policies → Administrative Templates → Windows Components → Internet Explorer → Internet Control Panel → Security Page**.
+3. Open **Site to Zone Assignment List**, choose **Enabled**, and click **Show**.
+4. Add a row: **Value name** `file://YOUR-DOMAIN`, **Value** `1` (1 means Local Intranet). Click **OK** twice.
+
+> This setting still works on Windows 10 and 11, even though it lives under Internet Explorer.
+
+**Option B: Sign the scripts.**
+If your organization has a code-signing certificate, sign each script with `Set-AuthenticodeSignature`. Signed scripts from a trusted publisher run without the warning. This is the most secure option, but it takes more setup.
 
 ## If something goes wrong
 
@@ -132,6 +160,17 @@ Each computer keeps a log of what the startup script did:
 2. **Is the script really on the server?** Run the `Test-Path` command from Step 3. If it says `False`, copy the script again.
 3. **Does the GPO point to the right file?** In Group Policy Management, click the GPO and open the **Settings** tab. Under Startup, the file path must match the file on the server exactly.
 4. **Did you restart?** `gpupdate` alone doesn't run startup scripts.
+5. **Is Windows blocking the script?** Run the GPO's command by hand in PowerShell as administrator:
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Install-NetworkPrinter.ps1"
+   ```
+   If you get a **Security warning** asking whether to run it, press **D** (Do not run). Then unblock the file with the `Unblock-File` command from Step 3 and restart again.
+
+   To see why the warning appears even with `Bypass`, run:
+   ```powershell
+   Get-ExecutionPolicy -List
+   ```
+   If **MachinePolicy** or **UserPolicy** shows anything other than `Undefined` (for example `RemoteSigned`), a Group Policy setting is overriding `Bypass`. That's normal in many domains. Unblocking the file is enough to get past it.
 
 **There's a log, but it shows an error:**
 
