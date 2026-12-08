@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network Printer Deployment Guide</title>
+<style>
+:root { --bg:#f7f8fa; --card:#ffffff; --text:#1d2330; --muted:#5b6474; --line:#e3e6ec;
+        --accent:#0b5cad; --code:#f0f2f5; --note:#eef5ff; --noteline:#0b5cad; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg:#14171c; --card:#1c2027; --text:#e6e9ef; --muted:#a3abb9;
+        --line:#2c323c; --accent:#6aa9ff; --code:#252a33; --note:#1d2a3d; --noteline:#6aa9ff; }
+}
+:root[data-theme="dark"] { --bg:#14171c; --card:#1c2027; --text:#e6e9ef; --muted:#a3abb9;
+        --line:#2c323c; --accent:#6aa9ff; --code:#252a33; --note:#1d2a3d; --noteline:#6aa9ff; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+       font:16px/1.65 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+main { max-width:860px; margin:0 auto; padding:32px 16px 64px; }
+h1 { font-size:1.9rem; line-height:1.25; margin:0 0 12px; }
+h2 { font-size:1.35rem; margin:40px 0 12px; padding-top:20px; border-top:1px solid var(--line); }
+h3 { font-size:1.1rem; margin:28px 0 8px; color:var(--accent); }
+p, li { color:var(--text); }
+a { color:var(--accent); }
+code { background:var(--code); padding:1px 6px; border-radius:4px;
+       font:0.88em/1.5 Consolas, "Cascadia Mono", monospace; overflow-wrap:anywhere; }
+pre { background:var(--code); border:1px solid var(--line); border-radius:8px;
+      padding:14px 16px; overflow-x:auto; }
+pre code { background:none; padding:0; overflow-wrap:normal; }
+table { width:100%; border-collapse:collapse; margin:12px 0 20px; background:var(--card);
+        border:1px solid var(--line); border-radius:8px; overflow:hidden; display:block; overflow-x:auto; }
+th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+th { font-weight:600; background:var(--code); }
+tr:last-child td { border-bottom:none; }
+aside.note { margin:16px 0; padding:12px 16px; background:var(--note);
+             border-left:4px solid var(--noteline); border-radius:6px; }
+aside.note p { margin:6px 0; }
+em { color:var(--muted); }
+@media print { body { background:#fff; } pre, table { break-inside:avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Network Printer Deployment with Group Policy</h1>
+<p>A ready-to-use template for setting up a network printer on every computer in a school or office, automatically, using Windows Group Policy. Built and tested with a Ricoh MP C4504ex, but it works with most printers.</p>
+<h2>What this does, in plain English</h2>
+<p>When a computer starts up, it sets up the printer by itself. When someone signs in, that printer becomes their default. Nobody has to install anything by hand.</p>
+<ul>
+<li><strong>Printer:</strong> Your printer (example: a Ricoh MP C4504ex)</li>
+<li><strong>Network address:</strong> Your printer's IP address (example: <code>192.168.1.50</code>)</li>
+<li><strong>Prints in:</strong> black and white by default (color is still available for a single print job)</li>
+<li><strong>Who gets it:</strong> Every computer in the folder (OU) you choose in Active Directory</li>
+</ul>
+<h2>How it works</h2>
+<p>There are two small scripts, and each one runs at a different moment:</p>
+<table>
+<thead>
+<tr>
+<th>Script</th>
+<th>When it runs</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Install-NetworkPrinter.ps1</code></td>
+<td>When the computer starts</td>
+<td>Installs the printer and sets it to black and white</td>
+</tr>
+<tr>
+<td><code>Set-DefaultPrinter.ps1</code></td>
+<td>When someone signs in</td>
+<td>Makes this printer their default</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Why two scripts?</strong> Installing a printer needs administrator rights, and regular staff accounts don't have them. So the computer installs the printer by itself at startup, and the sign-in script only picks the default, which anyone is allowed to do.</p>
+<h2>What happens day to day</h2>
+<ul>
+<li><strong>The first time a computer starts:</strong> the printer gets installed. This adds about a minute to startup.</li>
+<li><strong>Every startup after that:</strong> the computer checks that the printer is still there and skips the install. This takes a second or two.</li>
+<li><strong>Black and white comes back at every startup.</strong> Someone can choose color for one print job, but the default returns to black and white.</li>
+<li><strong>The printer becomes the default again at every sign-in.</strong> If someone picks a different default, it switches back the next time they sign in.</li>
+</ul>
+<h2>Files in this repository</h2>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>README.md</code></td>
+<td>This guide</td>
+</tr>
+<tr>
+<td><code>index.html</code></td>
+<td>The same guide as a web page, easier to read or print</td>
+</tr>
+<tr>
+<td><code>scripts/Install-NetworkPrinter.ps1</code></td>
+<td>The startup script</td>
+</tr>
+<tr>
+<td><code>scripts/Set-DefaultPrinter.ps1</code></td>
+<td>The sign-in script</td>
+</tr>
+<tr>
+<td><code>LICENSE</code></td>
+<td>Permission for others to use and change the scripts (MIT)</td>
+</tr>
+</tbody>
+</table>
+<h2>Setting it up</h2>
+<p><em>This section is for whoever manages the computers.</em></p>
+<h3>Step 1: Put the printer driver where computers can reach it</h3>
+<p>The driver is the software that lets Windows talk to the printer. Download the driver for your printer model from the manufacturer's website and unzip it onto a shared folder, for example <code>\\YOUR-SERVER\SoftwareDeploy\RicohPrinter\disk1</code>. Use the plain driver download, not the installer with a setup wizard. For Ricoh, the setup-wizard version (<code>RV_SETUP.exe</code>) won't work.</p>
+<p>The computers need permission to read that folder: give <strong>Domain Computers</strong> Read access to it.</p>
+<h3>Step 2: Fill in the settings</h3>
+<p>Open <code>scripts/Install-NetworkPrinter.ps1</code> in Notepad and change the lines at the top:</p>
+<pre><code class="language-powershell">$PrinterName = &quot;RICOH Printer&quot;             # The name people will see
+$PrinterIP   = &quot;192.168.1.50&quot;              # The printer's IP address
+$PortName    = &quot;IP_192.168.1.50&quot;
+$DriverName  = &quot;RICOH MP C4504ex PCL 6&quot;    # Exact name from the driver file
+$InfPath     = &quot;\\YOUR-SERVER\SoftwareDeploy\RicohPrinter\disk1\MPC4504e.inf&quot;
+</code></pre>
+<p>Then open <code>scripts/Set-DefaultPrinter.ps1</code> and set <code>$PrinterName</code> to the same name.</p>
+<p>To find the exact driver name, run this and copy the name in quotes for your model:</p>
+<pre><code class="language-powershell">Select-String -Path &quot;\\YOUR-SERVER\SoftwareDeploy\RicohPrinter\disk1\MPC4504e.inf&quot; -Pattern '&quot;RICOH[^&quot;]*&quot;' | Select-Object -First 5
+</code></pre>
+<h3>Step 3: Copy the startup script to the server</h3>
+<p>The server's <code>scripts</code> folder (also called NETLOGON) is a place every computer in the domain can already read. Open PowerShell <strong>as administrator</strong> and run:</p>
+<pre><code class="language-powershell">Copy-Item &quot;C:\Users\&lt;you&gt;\Downloads\Install-NetworkPrinter.ps1&quot; -Destination &quot;\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Install-NetworkPrinter.ps1&quot;
+</code></pre>
+<p>Check that it worked. This should say <code>True</code>:</p>
+<pre><code class="language-powershell">Test-Path &quot;\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Install-NetworkPrinter.ps1&quot;
+</code></pre>
+<h3>Step 4: Point Group Policy at it</h3>
+<p>Group Policy is the Windows tool that pushes settings out to every computer.</p>
+<ol>
+<li>Open <strong>Group Policy Management</strong>. Create a GPO and link it to the OU that holds the computers.</li>
+<li>Right-click it and choose <strong>Edit</strong>.</li>
+<li>Go to <strong>Computer Configuration → Policies → Windows Settings → Scripts → Startup</strong>.</li>
+<li>On the <strong>Scripts</strong> tab, click <strong>Add</strong> and enter:</li>
+<li><strong>Script Name:</strong> <code>powershell.exe</code></li>
+<li><strong>Script Parameters:</strong> <code>-NoProfile -ExecutionPolicy Bypass -File "\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Install-NetworkPrinter.ps1"</code></li>
+<li>Click <strong>OK</strong>, then <strong>Apply</strong> and <strong>OK</strong>.</li>
+</ol>
+<aside class="note">
+<p><strong>Why this way?</strong> Running it through <code>powershell.exe</code> with <code>-ExecutionPolicy Bypass</code> stops Windows from blocking the script because it was downloaded from the internet.</p>
+</aside>
+<h3>Step 5: Set up the sign-in script (default printer)</h3>
+<ol>
+<li>Copy <code>Set-DefaultPrinter.ps1</code> to the same server folder as in Step 3.</li>
+<li>In the same GPO, go to <strong>User Configuration → Policies → Windows Settings → Scripts → Logon</strong>, and add it the same way: <code>powershell.exe</code> with <code>-NoProfile -ExecutionPolicy Bypass -File "\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Set-DefaultPrinter.ps1"</code>.</li>
+<li>Go to <strong>Computer Configuration → Policies → Administrative Templates → System → Group Policy</strong>. Open <strong>Configure user Group Policy loopback processing mode</strong>, choose <strong>Enabled</strong>, set <strong>Mode</strong> to <strong>Merge</strong>, and click <strong>OK</strong>.</li>
+</ol>
+<aside class="note">
+<p><strong>What's loopback for?</strong> Normally, sign-in settings follow the person's account, which lives in a different folder in Active Directory. Loopback makes the computer hand its own sign-in settings to whoever signs in, so everyone who uses these computers gets the printer as their default.</p>
+<p><strong>Tip:</strong> the list of settings is long. Click the <strong>Setting</strong> column header to sort it, and the loopback setting appears among the entries starting with "Configure".</p>
+</aside>
+<h3>Step 6: Test on one computer</h3>
+<ol>
+<li>On a test computer, open PowerShell as administrator and run <code>gpupdate /force</code>. This makes the computer pick up the policy right away.</li>
+<li><strong>Restart the computer.</strong> Startup scripts only run during a real restart.</li>
+<li>Sign in and check:</li>
+<li>The printer appears in <strong>Settings → Bluetooth &amp; devices → Printers &amp; scanners</strong></li>
+<li>It's the default printer</li>
+<li>It prints in black and white</li>
+</ol>
+<h2>Updating the script later</h2>
+<p>Edit the script in this repository, then copy it to the server again with the command from Step 3. Computers pick up the new version at their next restart.</p>
+<h2>If something goes wrong</h2>
+<p>Each computer keeps a log of what the startup script did:</p>
+<p><code>C:\Windows\Temp\PrinterDeploy.log</code></p>
+<p><strong>No log file at all?</strong> The script never ran. Work through these in order:</p>
+<ol>
+<li><strong>Is the policy reaching the computer?</strong> Run <code>gpresult /scope computer /r</code> and look for the GPO under "Applied Group Policy Objects". If it's missing, the computer isn't in the OU that holds the computers, or the GPO isn't linked.</li>
+<li><strong>Is the script really on the server?</strong> Run the <code>Test-Path</code> command from Step 3. If it says <code>False</code>, copy the script again.</li>
+<li><strong>Does the GPO point to the right file?</strong> In Group Policy Management, click the GPO and open the <strong>Settings</strong> tab. Under Startup, the file path must match the file on the server exactly.</li>
+<li><strong>Did you restart?</strong> <code>gpupdate</code> alone doesn't run startup scripts.</li>
+</ol>
+<p><strong>There's a log, but it shows an error:</strong></p>
+<table>
+<thead>
+<tr>
+<th>What the log says</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>INF not found</code></td>
+<td>The computer can't open the driver folder. Check the path and that Domain Computers can read it.</td>
+</tr>
+<tr>
+<td><code>Driver name not found</code></td>
+<td>The driver name in the script doesn't match the driver file. The log lists the correct names.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The printer is there but isn't the default:</strong> sign out and back in. If it's still not the default, check that loopback (Step 5) is turned on.</p>
+</main>
+</body>
+</html>

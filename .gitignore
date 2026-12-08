@@ -1,0 +1,14 @@
+# Driver packages: download from the vendor, don't commit them
+drivers/
+*.inf
+*.cab
+*.dll
+*.exe
+
+# Logs and local copies with real settings
+*.log
+*.local.ps1
+
+# OS clutter
+Thumbs.db
+.DS_Store
