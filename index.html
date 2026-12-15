@@ -42,48 +42,61 @@ em { color:var(--muted); }
 <body>
 <main>
 <h1>Network Printer Deployment with Group Policy</h1>
-<p>Two PowerShell scripts that set up a direct-IP network printer on every computer in an Active Directory OU, using Group Policy. Tested with a Ricoh MP C4504ex using Ricoh's model-specific PCL 6 driver. The approach (an INF driver, an IP port, Add-Printer) is standard Windows printing, but other models and drivers haven't been tested yet.</p>
-<h2>What this does, in plain English</h2>
-<p>When a computer starts up, it sets up the printer by itself. When someone signs in, that printer becomes their default. Nobody has to install anything by hand.</p>
-<ul>
-<li><strong>Printer:</strong> Your printer (tested: Ricoh MP C4504ex)</li>
-<li><strong>Network address:</strong> Your printer's IP address (example: <code>192.168.1.50</code>)</li>
-<li><strong>Prints in:</strong> black and white by default (color is still available for a single print job)</li>
-<li><strong>Who gets it:</strong> Every computer in the Active Directory folder (OU) you choose</li>
-</ul>
-<h2>How it works</h2>
-<p>There are two small scripts, and each one runs at a different moment:</p>
+<p>I split this into two scripts because installing a printer and making it someone's default happen under different accounts. The computer installs the printer at startup. The user logon script waits for the queue and sets the default.</p>
+<p>The tested setup uses a Ricoh MP C4504ex with Ricoh's model-specific PCL 6 driver. If you're using a different model, check the driver name in the INF and test the printer preferences before deploying it to the rest of the OU.</p>
+<h2>Start with a pilot</h2>
+<table>
+<thead>
+<tr>
+<th>Deployment</th>
+<th>Evidence</th>
+<th>Next check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ricoh MP C4504ex with model-specific PCL 6</td>
+<td>Tested configuration reported in this project</td>
+<td>Confirm the exact driver name and test a second sign-in</td>
+</tr>
+<tr>
+<td>Hold Print</td>
+<td>Depends on the driver's PrintTicket representation</td>
+<td>Verify the held job and user ID at the device</td>
+</tr>
+<tr>
+<td>Other models, including Canon</td>
+<td>Unverified with this template</td>
+<td>Validate the driver and queue in isolation before rollout</td>
+</tr>
+</tbody>
+</table>
+<p>Use the <a href="docs/pilot.md">pilot checklist and diagnostic guide</a> before expanding the OU. For shared queues, compare the <a href="https://github.com/jacobe-us/k12-gpo-baseline/blob/main/gpos/GPO-U-Prn-Staff-Printers.md">staff printer GPO design</a>. Avoid assigning competing defaults to the same user.</p>
+<h2>What happens at startup and sign-in?</h2>
 <table>
 <thead>
 <tr>
 <th>Script</th>
-<th>When it runs</th>
-<th>What it does</th>
+<th>Runs as</th>
+<th>What to check</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>Install-NetworkPrinter.ps1</code></td>
-<td>When the computer starts</td>
-<td>Installs the printer, keeps its settings correct, and sets black and white</td>
+<td>SYSTEM at startup</td>
+<td>Driver, port, printer name and black-and-white preference</td>
 </tr>
 <tr>
 <td><code>Set-DefaultPrinter.ps1</code></td>
-<td>When someone signs in</td>
-<td>Makes this printer their default</td>
+<td>Signed-in user</td>
+<td>Default queue and optional Hold Print settings</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Why two scripts?</strong> Installing a printer needs administrator rights, and regular staff accounts don't have them. So the computer installs the printer by itself at startup, and the sign-in script only picks the default, which anyone is allowed to do.</p>
-<p><strong>It checks its own work.</strong> After each step, the startup script confirms the step really happened before moving on. If anything fails, it stops, writes the reason to its log, and leaves the computer's existing printers alone.</p>
-<h2>What happens day to day</h2>
-<ul>
-<li><strong>The first time a computer starts:</strong> the printer gets installed. This adds about a minute to startup.</li>
-<li><strong>Every startup after that:</strong> the computer checks that the printer is still there with the right settings, and fixes anything that drifted. This takes a second or two.</li>
-<li><strong>Black and white comes back at every startup.</strong> Someone can choose color for one print job, but the default returns to black and white.</li>
-<li><strong>The printer becomes the default again at every sign-in.</strong> If someone picks a different default, it switches back the next time they sign in.</li>
-<li><strong>Sign-in timing:</strong> by default, Windows waits about 5 minutes after sign-in before running sign-in scripts, so the default printer may not switch right away. To make it immediate, see Step 5.</li>
-</ul>
+<p>On the next startup the installer checks the queue's driver and port again. If you've set <code>$BlackAndWhite</code> to <code>$true</code>, check the startup log for a warning if the driver still reports color. A failed run can leave some changes in place, so check the log before retrying.</p>
+<p>If the printer shows up but isn't the default, I check the logon script first. Did it run for that user? Was the queue there yet? If you're linking the user settings to the computer OU, check <a href="https://learn.microsoft.com/en-us/troubleshoot/windows-server/group-policy/loopback-processing-of-group-policy">Group Policy loopback processing</a> and the logon delay in Step 5.</p>
+<p>For the PowerShell parameters, see Microsoft's <a href="https://learn.microsoft.com/en-us/powershell/module/printmanagement/add-printer">Add-Printer</a> and <a href="https://learn.microsoft.com/en-us/powershell/module/printmanagement/set-printconfiguration">Set-PrintConfiguration</a> documentation. Test the job at the printer as well, especially if you're using Hold Print.</p>
 <h2>Files in this repository</h2>
 <table>
 <thead>
@@ -115,7 +128,7 @@ em { color:var(--muted); }
 </tr>
 <tr>
 <td><code>tools/build_guide.py</code></td>
-<td>Rebuilds <code>index.html</code> from this README, so the two always match</td>
+<td>Rebuilds <code>index.html</code> from this README, after edits</td>
 </tr>
 <tr>
 <td><code>CHANGELOG.md</code></td>
@@ -179,7 +192,7 @@ $BlackAndWhite  = $true
 <ol>
 <li>In the same GPO, go to <strong>User Configuration → Policies → Windows Settings → Scripts → Logon</strong>, and add it the same way: <code>powershell.exe</code> with <code>-NoProfile -ExecutionPolicy Bypass -File "\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\Set-DefaultPrinter.ps1"</code>.</li>
 <li>Go to <strong>Computer Configuration → Policies → Administrative Templates → System → Group Policy</strong>. Open <strong>Configure user Group Policy loopback processing mode</strong>, choose <strong>Enabled</strong>, set <strong>Mode</strong> to <strong>Merge</strong>, and click <strong>OK</strong>.</li>
-<li><em>(Optional, recommended)</em> In the same folder, open <strong>Configure Logon Script Delay</strong>, choose <strong>Enabled</strong>, set it to <strong>0</strong> minutes, and click <strong>OK</strong>. Otherwise Windows waits about 5 minutes after sign-in before running the script.</li>
+<li><em>(Optional, recommended)</em> In the same folder, open <strong>Configure Logon Script Delay</strong>, choose <strong>Enabled</strong>, set it to <strong>0</strong> minutes, and click <strong>OK</strong>. Check the effective logon delay if the default takes several minutes to change.</li>
 </ol>
 <aside class="note">
 <p><strong>What's loopback for?</strong> Normally, sign-in settings follow the person's account, which lives in a different folder in Active Directory. Loopback makes the computer hand its own sign-in settings to whoever signs in, so everyone who uses these computers gets the printer as their default.</p>
@@ -212,9 +225,9 @@ $BlackAndWhite  = $true
 <pre><code class="language-powershell">Copy-Item &quot;$env:USERPROFILE\Desktop\HoldPrintTemplate.xml&quot; -Destination &quot;\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\HoldPrintTemplate.xml&quot;
 Unblock-File &quot;\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\HoldPrintTemplate.xml&quot;
 </code></pre>
-<p>At each sign-in, the script puts in that person's username and applies the settings. The sign-in log shows <code>Hold Print applied with User ID ...</code>.</p>
+<p>If the template includes <code>{USERNAME}</code>, check the sign-in log for the user ID and send a test page. Confirm it waits for release under the right account.</p>
 <aside class="note">
-<p><strong>If the capture tool says your username wasn't found,</strong> this driver keeps the User ID somewhere Windows can't read. The template still turns on Hold Print, but the User ID has to be handled another way (for example the printer's own user settings). The tool and the log will tell you which case you're in.</p>
+<p><strong>Driver compatibility.</strong> Capture and sign-in require one named Hold, HoldPrint, JobHoldPrint or HoldJob option under a feature. For per-user assignment the template must contain one exact <code>{USERNAME}</code> Value element. Review the XML for fixed personal data before distributing it. Other driver encodings require manual review. Test release under two separate users before rollout.</p>
 <p><strong>Check your printer's User ID limits.</strong> Some printers only accept short User IDs (for example, up to 8 characters). If your usernames are longer, test a long one before rolling out.</p>
 </aside>
 <h2>Changing settings later</h2>
@@ -241,7 +254,7 @@ Unblock-File &quot;\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\HoldPrintTemplate.xm
 </tr>
 <tr>
 <td><strong>Black and white</strong></td>
-<td>Set <code>$BlackAndWhite = $false</code> to stop forcing it</td>
+<td>Set <code>$BlackAndWhite = $false</code> to leave the color preference alone</td>
 </tr>
 </tbody>
 </table>
