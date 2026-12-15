@@ -1,0 +1,29 @@
+# Verify a printer deployment
+
+Choose a pilot computer and two test users. Record the current queue, port, driver, default and old printer name privately. Leave retirement of the previous queue out of the first pilot.
+
+| Checkpoint | What to observe | If it fails |
+|---|---|---|
+| Startup | One queue with the expected driver and IP port | Read `C:\Windows\Temp\PrinterDeploy.log`. Confirm Spooler status and computer access to driver files. |
+| Sign-in | The intended default for the current user | Read `%LOCALAPPDATA%\PrinterDeploy\DefaultPrinter.log` in that user's session. Check user policy scope and queue arrival time. |
+| Second restart | Same queue and port, no duplicates | Compare configured names and existing port address. Review shared dependencies before removing a port. |
+| Second user | Correct default and separate preferences | Check user context and conflicting default-printer policies. |
+| Optional Hold Print | A harmless test page waits for release under the correct user ID | If it prints immediately or appears under another ID, stop the rollout and review the driver template. |
+
+## Interpreting a successful log
+
+Illustrative messages from the sign-in script can appear together.
+
+```text
+Set as default printer.
+Hold Print template not found at C:\Example\HoldPrintTemplate.xml. Skipped.
+==== Done ====
+```
+
+The default succeeded while Hold Print was skipped. Even when the template applies, the script uses text matching in PrintTicket XML. Confirm the selected job type and actual behavior on the device for each test user.
+
+## Rollback
+
+Remove the pilot from the new assignment and restore the previous default and queue as needed. Removing policy scope alone may leave installed objects behind. Confirm printing on the original path after another restart and sign-in. Record the driver version, observed results and decision before expanding scope.
+
+[Return to installation](../README.md)
