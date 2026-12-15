@@ -20,7 +20,7 @@ Hold Print template not found at C:\Example\HoldPrintTemplate.xml. Skipped.
 ==== Done ====
 ```
 
-The default succeeded while Hold Print was skipped. Even when the template applies, the script uses text matching in PrintTicket XML. Confirm the selected job type and actual behavior on the device for each test user.
+The default succeeded while Hold Print was skipped. Even when the template applies, the script can only verify a recognized feature/option pair and an exact XML value. An exact value alone cannot establish what a proprietary field means. Confirm the selected job type and actual behavior on the device for each test user.
 
 ## Rollback
 
