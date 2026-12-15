@@ -34,6 +34,30 @@ function Write-Log([string]$Message) {
     } catch { }
 }
 
+function Get-HoldSelection {
+    param([xml]$Ticket)
+    $options = $Ticket.SelectNodes("//*[local-name()='Feature']/*[local-name()='Option']")
+    foreach ($option in $options) {
+        $choice = $option.GetAttribute('name').Split(':')[-1]
+        if ($choice -in @('Hold','HoldPrint','JobHoldPrint','HoldJob')) {
+            $feature = $option.ParentNode.GetAttribute('name').Split(':')[-1]
+            if ($feature) { "$feature/$choice" }
+        }
+    }
+}
+
+function Test-HoldTicket {
+    param([xml]$Ticket, [string]$Selection, [string]$UserId)
+    $matchesFound = @(Get-HoldSelection $Ticket)
+    if ($matchesFound.Count -ne 1 -or $matchesFound[0] -cne $Selection) { return $false }
+    if (!$UserId) { return $true }
+    $values = $Ticket.SelectNodes("//*[local-name()='Value']")
+    foreach ($value in $values) {
+        if ($value.InnerText -ceq $UserId) { return $true }
+    }
+    return $false
+}
+
 try {
     Write-Log "==== Start v$ScriptVersion for $env:USERNAME on $env:COMPUTERNAME | Printer='$PrinterName' ===="
 
@@ -78,17 +102,27 @@ try {
             Write-Log "Hold Print template not found at $HoldPrintTemplate. Skipped."
         } else {
             $template = Get-Content -LiteralPath $HoldPrintTemplate -Raw
-            $ticket   = $template.Replace('{USERNAME}', $env:USERNAME)
-            $current  = (Get-PrintConfiguration -PrinterName $PrinterName -ErrorAction Stop).PrintTicketXML
+            [xml]$desired = $template
+            $selected = @(Get-HoldSelection $desired)
+            if ($selected.Count -ne 1) { throw 'Cannot identify one supported Hold Print option. Review the driver XML.' }
+            $fields = @($desired.SelectNodes("//*[local-name()='Value' and text()='{USERNAME}']"))
             $wantsUser = $template.Contains('{USERNAME}')
-            $alreadySet = ($current -match '(?i)hold') -and ((-not $wantsUser) -or $current.Contains($env:USERNAME))
-            if ($alreadySet) {
+            $userId = ''
+            if ($wantsUser) {
+                if ($fields.Count -ne 1 -or !$env:USERNAME) { throw 'Expected one explicit User ID value and a signed-in user.' }
+                $userId = $env:USERNAME
+                $fields[0].InnerText = $userId
+            }
+            $ticket = $desired.OuterXml
+            if ($ticket.Contains('{USERNAME}')) { throw 'Unresolved User ID placeholder.' }
+            $current = (Get-PrintConfiguration -PrinterName $PrinterName -ErrorAction Stop).PrintTicketXML
+            if (Test-HoldTicket $current $selected[0] $userId) {
                 Write-Log "Hold Print already set for $env:USERNAME."
             } else {
                 Set-PrintConfiguration -PrinterName $PrinterName -PrintTicketXml $ticket -ErrorAction Stop
                 $after = (Get-PrintConfiguration -PrinterName $PrinterName -ErrorAction Stop).PrintTicketXML
-                if ($wantsUser -and -not $after.Contains($env:USERNAME)) {
-                    Write-Log "ERROR: applied the Hold Print template, but the User ID didn't change to $env:USERNAME."
+                if (!(Test-HoldTicket $after $selected[0] $userId)) {
+                    Write-Log "ERROR: applied the Hold Print template, but the selected option or expected user value could not be verified."
                     exit 1
                 }
                 Write-Log ("Hold Print applied" + $(if ($wantsUser) { " with User ID $env:USERNAME." } else { " (template has no User ID placeholder)." }))
