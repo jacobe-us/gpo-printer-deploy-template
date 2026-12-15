@@ -175,7 +175,7 @@ Unblock-File "\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\HoldPrintTemplate.xml"
 
 At each sign-in, the script puts in that person's username and applies the settings. The sign-in log shows `Hold Print applied with User ID ...`.
 
-> **If the capture tool says your username wasn't found,** this driver keeps the User ID somewhere Windows can't read. The template still turns on Hold Print, but the User ID has to be handled another way (for example the printer's own user settings). The tool and the log will tell you which case you're in.
+> **Driver compatibility.** Capture and sign-in require one named Hold, HoldPrint, JobHoldPrint or HoldJob option under a feature. For per-user assignment the template must contain one exact `{USERNAME}` Value element. Review the XML for fixed personal data before distributing it. Other driver encodings require manual review. Test release under two separate users before rollout.
 >
 > **Check your printer's User ID limits.** Some printers only accept short User IDs (for example, up to 8 characters). If your usernames are longer, test a long one before rolling out.
 
