@@ -2,6 +2,16 @@
 
 Two PowerShell scripts that set up a direct-IP network printer on every computer in an Active Directory OU, using Group Policy. Tested with a Ricoh MP C4504ex using Ricoh's model-specific PCL 6 driver. The approach (an INF driver, an IP port, Add-Printer) is standard Windows printing, but other models and drivers haven't been tested yet.
 
+## Start with a pilot
+
+| Deployment | Evidence | Next check |
+|---|---|---|
+| Ricoh MP C4504ex with model-specific PCL 6 | Tested configuration reported in this project | Confirm the exact driver name and test a second sign-in |
+| Hold Print | Depends on the driver's PrintTicket representation | Verify the held job and user ID at the device |
+| Other models, including Canon | Unverified with this template | Validate the driver and queue in isolation before rollout |
+
+Use the [pilot checklist and diagnostic guide](docs/pilot.md) before expanding the OU. For shared queues, compare the [staff printer GPO design](https://github.com/jacobe-us/k12-gpo-baseline/blob/main/gpos/GPO-U-Prn-Staff-Printers.md). Avoid assigning competing defaults to the same user.
+
 ## What this does, in plain English
 
 When a computer starts up, it sets up the printer by itself. When someone signs in, that printer becomes their default. Nobody has to install anything by hand.
