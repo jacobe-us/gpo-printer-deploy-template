@@ -48,7 +48,7 @@ function Remove-PortIfUnused([string]$Name) {
     if (-not $Name) { return }
     $port = Get-PrinterPort -Name $Name -ErrorAction SilentlyContinue
     if (-not $port) { return }
-    $users = @(Get-Printer -ErrorAction SilentlyContinue | Where-Object { $_.PortName -eq $Name })
+    $users = @(Get-Printer -ErrorAction Stop | Where-Object { $_.PortName -eq $Name })
     if ($users.Count -eq 0) {
         Remove-PrinterPort -Name $Name
         Write-Log "Removed unused port: $Name"
@@ -59,6 +59,11 @@ function Remove-PortIfUnused([string]$Name) {
 
 try {
     Write-Log "==== Start v$ScriptVersion on $env:COMPUTERNAME | Mode=$Mode | Printer='$PrinterName' IP=$PrinterIP Driver='$DriverName' ===="
+
+    $spooler = Get-Service -Name Spooler -ErrorAction Stop
+    if ($spooler.Status -ne 'Running') {
+        throw "Print Spooler is $($spooler.Status). No printer changes made."
+    }
 
     # ---------------- Remove mode ----------------
     if ($Mode -eq "Remove") {

@@ -12,3 +12,13 @@ drivers/
 # OS clutter
 Thumbs.db
 .DS_Store
+
+# Local records and exports
+private/
+exports/
+*.zip
+*.csv
+*.dat
+*.xml
+*.printerExport
+*.typ

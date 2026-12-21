@@ -21,6 +21,18 @@ param(
 $ErrorActionPreference = "Stop"
 $user = $env:USERNAME
 
+function Get-HoldSelection {
+    param([xml]$Ticket)
+    $options = $Ticket.SelectNodes("//*[local-name()='Feature']/*[local-name()='Option']")
+    foreach ($option in $options) {
+        $choice = $option.GetAttribute('name').Split(':')[-1]
+        if ($choice -in @('Hold','HoldPrint','JobHoldPrint','HoldJob')) {
+            $feature = $option.ParentNode.GetAttribute('name').Split(':')[-1]
+            if ($feature) { "$feature/$choice" }
+        }
+    }
+}
+
 try {
     if (-not (Get-Printer -Name $PrinterName -ErrorAction SilentlyContinue)) {
         throw "Printer '$PrinterName' isn't installed on this computer."
@@ -28,23 +40,18 @@ try {
     $xml = (Get-PrintConfiguration -PrinterName $PrinterName).PrintTicketXML
     if (-not $xml) { throw "Couldn't read the printer's settings." }
 
-    # Look for Hold Print and for the username in the captured settings
-    $hasHold  = $xml -match '(?i)hold'
-    $userHits = ([regex]::Matches($xml, [regex]::Escape($user), 'IgnoreCase')).Count
-
-    if (-not $hasHold) {
-        Write-Warning "These settings don't mention Hold Print. Check that Job Type is set to Hold Print in Printing Preferences, click OK, and run this again."
-    }
-
-    if ($userHits -eq 0) {
-        Write-Warning "Your username '$user' wasn't found in the printer's settings."
-        Write-Warning "Either the User ID isn't set to your username, or this driver stores the User ID somewhere Windows can't read."
-        Write-Warning "The template will still turn on Hold Print, but it can't fill in each person's User ID."
+    [xml]$ticket = $xml
+    $hasHold = @(Get-HoldSelection $ticket).Count -eq 1
+    if (!$hasHold) { throw 'No unique supported Hold Print option found. Review the selected driver option.' }
+    $fields = @($ticket.SelectNodes("//*[local-name()='Value']") | Where-Object { $_.InnerText -eq $user })
+    $userHits = $fields.Count
+    if ($userHits -gt 1) { throw 'Multiple matching values. Review the driver XML before distributing a template.' }
+    if ($userHits -eq 1) {
+        $fields[0].InnerText = '{USERNAME}'
     } else {
-        # Replace the username with a placeholder the sign-in script fills in
-        $xml = [regex]::Replace($xml, [regex]::Escape($user), '{USERNAME}', 'IgnoreCase')
+        Write-Warning 'No exact username value. Verify the ticket contains no fixed personal identifiers before distribution.'
     }
-
+    $xml = $ticket.OuterXml
     Set-Content -Path $OutFile -Value $xml -Encoding UTF8
     Write-Host ""
     Write-Host "Saved: $OutFile"
