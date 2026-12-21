@@ -151,7 +151,7 @@ Printer brands store these settings in their own way, so instead of guessing, yo
    `powershell -ExecutionPolicy Bypass -File .\tools\Capture-HoldPrintTemplate.ps1`
 4. It saves `HoldPrintTemplate.xml` to your Desktop and tells you whether it found Hold Print and your username.
 5. Copy the file to the server and unblock it (command below).
-6. In `scripts/Set-DefaultPrinter.ps1`, set `$HoldPrintTemplate` to that path. Set `$HoldPrintMode` to `Required` if a missing template should stop the default change. `Optional` allows a missing file and `Disabled` skips the check. Then copy and unblock the sign-in script again (Step 5).
+6. In `scripts/Set-DefaultPrinter.ps1`, set `$HoldPrintTemplate` to that path. Set `$HoldPrintMode` to `Required` if a missing template should stop the default change. `Optional` allows a missing file and `Disabled` skips the check. In either `Optional` or `Required`, a template that exists but can't be read, parsed or verified stops the script before the default changes. Then copy and unblock the sign-in script again (Step 5).
 
 ```powershell
 Copy-Item "$env:USERPROFILE\Desktop\HoldPrintTemplate.xml" -Destination "\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\HoldPrintTemplate.xml"

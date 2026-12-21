@@ -31,3 +31,5 @@ In the Optional example above, the default succeeded while Hold Print was skippe
 Remove the pilot from the new assignment and restore the previous default and queue as needed. Removing policy scope alone may leave installed objects behind. Confirm printing on the original path after another restart and sign-in. Record the driver version, observed results and decision before expanding scope.
 
 [Return to installation](../README.md)
+
+If the driver rejects a change or the readback fails, the script tries to put back the previous PrintTicket and reads it again. A driver can rewrite the XML. Treat a mismatch as unverified and inspect the preferences manually. Even a matching old ticket can contain a previous user's ID. Stop printing until you confirm the job type and ID on the device, especially if the queue was already the default.

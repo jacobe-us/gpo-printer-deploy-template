@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Check the named User ID field and try to restore the previous PrintTicket if verification fails.
 
 - Check Hold Print before changing the default queue. Required mode stops on missing templates. Optional mode logs the skip.
 

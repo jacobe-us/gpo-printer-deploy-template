@@ -220,7 +220,7 @@ $BlackAndWhite  = $true
    <code>powershell -ExecutionPolicy Bypass -File .\tools\Capture-HoldPrintTemplate.ps1</code></li>
 <li>It saves <code>HoldPrintTemplate.xml</code> to your Desktop and tells you whether it found Hold Print and your username.</li>
 <li>Copy the file to the server and unblock it (command below).</li>
-<li>In <code>scripts/Set-DefaultPrinter.ps1</code>, set <code>$HoldPrintTemplate</code> to that path. Set <code>$HoldPrintMode</code> to <code>Required</code> if a missing template should stop the default change. <code>Optional</code> allows a missing file and <code>Disabled</code> skips the check. Then copy and unblock the sign-in script again (Step 5).</li>
+<li>In <code>scripts/Set-DefaultPrinter.ps1</code>, set <code>$HoldPrintTemplate</code> to that path. Set <code>$HoldPrintMode</code> to <code>Required</code> if a missing template should stop the default change. <code>Optional</code> allows a missing file and <code>Disabled</code> skips the check. In either <code>Optional</code> or <code>Required</code>, a template that exists but can't be read, parsed or verified stops the script before the default changes. Then copy and unblock the sign-in script again (Step 5).</li>
 </ol>
 <pre><code class="language-powershell">Copy-Item &quot;$env:USERPROFILE\Desktop\HoldPrintTemplate.xml&quot; -Destination &quot;\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\HoldPrintTemplate.xml&quot;
 Unblock-File &quot;\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\HoldPrintTemplate.xml&quot;
@@ -362,8 +362,8 @@ Unblock-File &quot;\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\HoldPrintTemplate.xm
 </tbody>
 </table>
 <p><strong>The printer is there but isn't the default:</strong> check the sign-in log. <code>Printer not found after 120 seconds</code> means the startup script hadn't finished yet. Sign out and back in. If there's no sign-in log, check that loopback (Step 5) is on.</p>
-</main>
 <h2>Why did the page come out right away?</h2>
 <p>If the printer installs but jobs print right away, check the sign-in log. Setting a default printer and holding a job are separate steps. <a href="docs/pilot.md">Run the pilot</a> with two accounts before relying on this for confidential printing.</p>
+</main>
 </body>
 </html>
