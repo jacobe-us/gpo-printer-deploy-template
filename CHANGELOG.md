@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Check Hold Print before changing the default queue. Required mode stops on missing templates. Optional mode logs the skip.
+
+
 ## 2.0.0 (2026-12-08)
 
 Startup script:

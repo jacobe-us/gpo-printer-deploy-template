@@ -1,6 +1,6 @@
 <#
     Set-DefaultPrinter.ps1
-    Version: 2.0.0
+    Version: 2.1.0-rc1
 
     GPO: User Configuration > Policies > Windows Settings > Scripts > Logon
          Script Name: powershell.exe
@@ -18,12 +18,12 @@
 # ---------- Settings ----------
 $PrinterName = "RICOH Printer"   # Must match the startup script
 $WaitSeconds = 120               # How long to wait for the startup script to finish
-# Optional: Hold Print template made with tools/Capture-HoldPrintTemplate.ps1 ("" = off).
-# If the file doesn't exist yet, this step is skipped and logged.
+# Optional: Hold Print template made with tools/Capture-HoldPrintTemplate.ps1.
+$HoldPrintMode = "Optional"  # Disabled, Optional or Required
 $HoldPrintTemplate = ""
 # ------------------------------
 
-$ScriptVersion = "2.0.0"
+$ScriptVersion = "2.1.0-rc1"
 $LogDir  = Join-Path $env:LOCALAPPDATA "PrinterDeploy"
 $LogFile = Join-Path $LogDir "DefaultPrinter.log"
 
@@ -58,6 +58,15 @@ function Test-HoldTicket {
     return $false
 }
 
+function Test-HoldTemplateAvailable {
+    param([string]$Mode, [string]$Path)
+    if ($Mode -eq 'Disabled') { return $false }
+    if ($Mode -notin @('Optional','Required')) { throw 'Unknown HoldPrintMode.' }
+    if (![string]::IsNullOrWhiteSpace($Path) -and (Test-Path -LiteralPath $Path -PathType Leaf -ErrorAction Stop)) { return $true }
+    if ($Mode -eq 'Required') { throw 'Hold Print requires a readable template. Check the path and user permissions.' }
+    return $false
+}
+
 try {
     Write-Log "==== Start v$ScriptVersion for $env:USERNAME on $env:COMPUTERNAME | Printer='$PrinterName' ===="
 
@@ -71,6 +80,38 @@ try {
     if (-not $printer) {
         Write-Log "Printer not found after $WaitSeconds seconds. No changes made. Check the startup log at C:\Windows\Temp."
         exit 1
+    }
+
+    # Check required settings before changing the user's default.
+    if (Test-HoldTemplateAvailable $HoldPrintMode $HoldPrintTemplate) {
+        $template = Get-Content -LiteralPath $HoldPrintTemplate -Raw -ErrorAction Stop
+        [xml]$desired = $template
+        $selected = @(Get-HoldSelection $desired)
+        if ($selected.Count -ne 1) { throw 'Cannot identify one supported Hold Print option. Review the driver XML.' }
+        $fields = @($desired.SelectNodes("//*[local-name()='Value' and text()='{USERNAME}']"))
+        $wantsUser = $template.Contains('{USERNAME}')
+        $userId = ''
+        if ($wantsUser) {
+            if ($fields.Count -ne 1 -or !$env:USERNAME) { throw 'Expected one explicit User ID value and a signed-in user.' }
+            $userId = $env:USERNAME
+            $fields[0].InnerText = $userId
+        }
+        $ticket = $desired.OuterXml
+        if ($ticket.Contains('{USERNAME}')) { throw 'Unresolved User ID placeholder.' }
+        $current = (Get-PrintConfiguration -PrinterName $PrinterName -ErrorAction Stop).PrintTicketXML
+        if (Test-HoldTicket $current $selected[0] $userId) {
+            Write-Log "Hold Print already set for $env:USERNAME."
+        } else {
+            Set-PrintConfiguration -PrinterName $PrinterName -PrintTicketXml $ticket -ErrorAction Stop
+            $after = (Get-PrintConfiguration -PrinterName $PrinterName -ErrorAction Stop).PrintTicketXML
+            if (!(Test-HoldTicket $after $selected[0] $userId)) {
+                Write-Log "ERROR: applied the Hold Print template, but the selected option or expected user value could not be verified."
+                exit 1
+            }
+            Write-Log ("Hold Print applied" + $(if ($wantsUser) { " with User ID $env:USERNAME." } else { " (template has no User ID placeholder)." }))
+        }
+    } elseif ($HoldPrintMode -eq 'Optional' -and $HoldPrintTemplate) {
+        Write-Log "Optional Hold Print template unavailable. Skipped."
     }
 
     # 2. Printer found: stop Windows from switching the default to the last printer used
@@ -96,39 +137,6 @@ try {
         Write-Log "Set as default printer."
     }
 
-    # 5. Optional: Hold Print with this person's username as the User ID
-    if ($HoldPrintTemplate) {
-        if (-not (Test-Path -LiteralPath $HoldPrintTemplate)) {
-            Write-Log "Hold Print template not found at $HoldPrintTemplate. Skipped."
-        } else {
-            $template = Get-Content -LiteralPath $HoldPrintTemplate -Raw
-            [xml]$desired = $template
-            $selected = @(Get-HoldSelection $desired)
-            if ($selected.Count -ne 1) { throw 'Cannot identify one supported Hold Print option. Review the driver XML.' }
-            $fields = @($desired.SelectNodes("//*[local-name()='Value' and text()='{USERNAME}']"))
-            $wantsUser = $template.Contains('{USERNAME}')
-            $userId = ''
-            if ($wantsUser) {
-                if ($fields.Count -ne 1 -or !$env:USERNAME) { throw 'Expected one explicit User ID value and a signed-in user.' }
-                $userId = $env:USERNAME
-                $fields[0].InnerText = $userId
-            }
-            $ticket = $desired.OuterXml
-            if ($ticket.Contains('{USERNAME}')) { throw 'Unresolved User ID placeholder.' }
-            $current = (Get-PrintConfiguration -PrinterName $PrinterName -ErrorAction Stop).PrintTicketXML
-            if (Test-HoldTicket $current $selected[0] $userId) {
-                Write-Log "Hold Print already set for $env:USERNAME."
-            } else {
-                Set-PrintConfiguration -PrinterName $PrinterName -PrintTicketXml $ticket -ErrorAction Stop
-                $after = (Get-PrintConfiguration -PrinterName $PrinterName -ErrorAction Stop).PrintTicketXML
-                if (!(Test-HoldTicket $after $selected[0] $userId)) {
-                    Write-Log "ERROR: applied the Hold Print template, but the selected option or expected user value could not be verified."
-                    exit 1
-                }
-                Write-Log ("Hold Print applied" + $(if ($wantsUser) { " with User ID $env:USERNAME." } else { " (template has no User ID placeholder)." }))
-            }
-        }
-    }
     Write-Log "==== Done ===="
     exit 0
 }

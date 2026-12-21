@@ -151,7 +151,7 @@ Printer brands store these settings in their own way, so instead of guessing, yo
    `powershell -ExecutionPolicy Bypass -File .\tools\Capture-HoldPrintTemplate.ps1`
 4. It saves `HoldPrintTemplate.xml` to your Desktop and tells you whether it found Hold Print and your username.
 5. Copy the file to the server and unblock it (command below).
-6. In `scripts/Set-DefaultPrinter.ps1`, set `$HoldPrintTemplate` to that path, then copy and unblock the sign-in script again (Step 5).
+6. In `scripts/Set-DefaultPrinter.ps1`, set `$HoldPrintTemplate` to that path. Set `$HoldPrintMode` to `Required` if a missing template should stop the default change. `Optional` allows a missing file and `Disabled` skips the check. Then copy and unblock the sign-in script again (Step 5).
 
 ```powershell
 Copy-Item "$env:USERPROFILE\Desktop\HoldPrintTemplate.xml" -Destination "\\YOUR-DOMAIN\SYSVOL\YOUR-DOMAIN\scripts\HoldPrintTemplate.xml"
@@ -250,3 +250,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "\\YOUR-DOMAIN\SYSVOL\YO
 | `Printer uses driver/port ..., expected ...` | Windows didn't apply a change. Restart once more, and if it repeats, remove the printer by hand and restart. |
 
 **The printer is there but isn't the default:** check the sign-in log. `Printer not found after 120 seconds` means the startup script hadn't finished yet. Sign out and back in. If there's no sign-in log, check that loopback (Step 5) is on.
+
+## Why did the page come out right away?
+
+If the printer installs but jobs print right away, check the sign-in log. Setting a default printer and holding a job are separate steps. [Run the pilot](docs/pilot.md) with two accounts before relying on this for confidential printing.
